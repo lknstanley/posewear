@@ -416,6 +416,7 @@
             </div>
             <div class="cv-hud cv-hud-tl" id="wbCanvasTools" role="toolbar" aria-label="画布工具">
               <button type="button" data-cv-act="note" title="在画布添加导演便签（双击空白处也可添加）">＋ 便签</button>
+              <button type="button" data-cv-act="pose3d" title="打开 3D 姿势工作室">3D 姿势</button>
               <button type="button" data-cv-act="tidy" title="一键整理画布排版">整理</button>
               <button type="button" data-cv-act="fit" title="适配画布视野（0）">适配</button>
               <button type="button" data-cv-act="wires" class="on" aria-pressed="true" title="显示或隐藏语义连线">连线</button>
@@ -1054,6 +1055,99 @@
     </div>
   </div>
 
+  <div id="poseStudio" hidden role="dialog" aria-modal="true" aria-labelledby="psTitle">
+    <section class="ps-dialog">
+      <header class="ps-head">
+        <div>
+          <h2 id="psTitle">3D 姿势工作室</h2>
+          <p id="psStatus" role="status" aria-live="polite">拖动手脚上的圆点调整姿势；滚轮缩放，拖动画面旋转视角。</p>
+        </div>
+        <div class="ps-head-actions">
+          <button type="button" class="sm ghost" id="psLibraryToggle">姿势库</button>
+          <button type="button" class="icon" id="psClose" aria-label="关闭">✕</button>
+        </div>
+      </header>
+      <div class="ps-content">
+        <div class="ps-scene-column">
+          <div class="ps-viewport" id="psViewport">
+            <canvas id="psCanvas" tabindex="0" aria-label="3D 人体姿势编辑视口"></canvas>
+            <p class="ps-loading" id="psLoading">正在准备 3D 工作室…</p>
+            <p class="ps-error" id="psError" role="alert" hidden></p>
+          </div>
+          <div class="ps-scene-actions">
+            <label class="ps-name-label" for="psName">姿势名称</label>
+            <input id="psName" type="text" maxlength="48" autocomplete="off" placeholder="我的姿势">
+            <button type="button" class="sm ghost" id="psSave">保存姿势</button>
+            <button type="button" class="sm ghost" id="psRename">重命名</button>
+            <button type="button" class="sm ghost" id="psFrame">全身取景</button>
+            <button type="button" class="sm ghost" id="psDownload">下载图像</button>
+            <button type="button" class="sm pri" id="psExport">添加姿势参考</button>
+          </div>
+          <div class="ps-presets" role="group" aria-label="姿势预设">
+            <button type="button" class="sm ghost" data-ps-preset="neutral">中立站姿</button>
+            <button type="button" class="sm ghost" data-ps-preset="a-pose">A 字站姿</button>
+            <button type="button" class="sm ghost" data-ps-preset="reach">抬手</button>
+          </div>
+        </div>
+        <aside class="ps-controls" aria-label="3D 姿势设置">
+          <details open>
+            <summary>姿势与 IK</summary>
+            <p class="ps-help">拖动高亮的手脚控制点。选择关节后可微调旋转。</p>
+            <label>关节
+              <select id="psJoint">
+                <option value="spine">躯干</option><option value="neck">颈部</option><option value="head">头部</option>
+                <option value="leftShoulder">左肩</option><option value="leftElbow">左肘</option>
+                <option value="rightShoulder">右肩</option><option value="rightElbow">右肘</option>
+                <option value="leftHip">左髋</option><option value="leftKnee">左膝</option>
+                <option value="rightHip">右髋</option><option value="rightKnee">右膝</option>
+              </select>
+            </label>
+            <label>旋转 X <input type="range" id="psRotX" min="-150" max="150" value="0"></label>
+            <label>旋转 Y <input type="range" id="psRotY" min="-150" max="150" value="0"></label>
+            <label>旋转 Z <input type="range" id="psRotZ" min="-150" max="150" value="0"></label>
+          </details>
+          <details>
+            <summary>人物比例</summary>
+            <label>身高 <input type="range" data-ps-shape="height" min="75" max="125" value="100"></label>
+            <label>躯干长度 <input type="range" data-ps-shape="torso" min="75" max="125" value="100"></label>
+            <label>手臂长度 <input type="range" data-ps-shape="arms" min="80" max="120" value="100"></label>
+            <label>腿部长度 <input type="range" data-ps-shape="legs" min="80" max="120" value="100"></label>
+            <label>肩宽 <input type="range" data-ps-shape="shoulders" min="70" max="130" value="100"></label>
+            <label>胯宽 <input type="range" data-ps-shape="hips" min="70" max="130" value="100"></label>
+            <label>肌肉感 <input type="range" data-ps-shape="muscle" min="70" max="130" value="100"></label>
+            <label>头部大小 <input type="range" data-ps-shape="head" min="75" max="125" value="100"></label>
+            <label>手部大小 <input type="range" data-ps-shape="hands" min="75" max="125" value="100"></label>
+            <label>脚部大小 <input type="range" data-ps-shape="feet" min="75" max="125" value="100"></label>
+          </details>
+          <details>
+            <summary>位置与镜头</summary>
+            <label>水平位置 <input type="range" data-ps-root="x" min="-100" max="100" value="0"></label>
+            <label>前后位置 <input type="range" data-ps-root="z" min="-100" max="100" value="0"></label>
+            <label>角色旋转 <input type="range" data-ps-root="rotation" min="-180" max="180" value="0"></label>
+            <label>镜头距离 <input type="range" id="psDistance" min="250" max="1000" value="550"></label>
+          </details>
+          <details>
+            <summary>灯光</summary>
+            <label>灯光预设
+              <select id="psLightPreset">
+                <option value="studio">柔和影棚</option><option value="dramatic">戏剧侧光</option><option value="rim">轮廓光</option>
+              </select>
+            </label>
+            <label>主光 <input type="range" id="psKeyLight" min="0" max="150" value="100"></label>
+            <label>补光 <input type="range" id="psFillLight" min="0" max="120" value="55"></label>
+            <label>轮廓光 <input type="range" id="psRimLight" min="0" max="120" value="45"></label>
+            <label>光线提示 <input id="psPromptHint" type="text" maxlength="120" placeholder="可选：柔和侧光"></label>
+          </details>
+          <section class="ps-library" id="psLibraryPanel" hidden aria-label="已保存的姿势">
+            <h3>已保存的姿势</h3>
+            <div id="psLibraryList"></div>
+            <p id="psLibraryEmpty">还没有保存的姿势。</p>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </div>
+
   <!-- Saved Character & Scene Recipes Dialog -->
   <div id="recipeBox" hidden role="dialog" aria-modal="true" aria-labelledby="rcpT">
     <div class="rcp-box">
@@ -1113,6 +1207,7 @@
   <script src="image-providers.js" defer></script>
   <script src="board-export.js" defer></script>
   <script src="recipes.js" defer></script>
+  <script src="pose-studio.js" defer></script>
   <script src="canvas.js" defer></script>
   <script src="studio.js" defer></script>
   <script src="history.js" defer></script>

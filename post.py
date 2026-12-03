@@ -26,6 +26,7 @@ CLIENT_FILES = [
     'image-providers.js',
     'board-export.js',
     'recipes.js',
+    'pose-studio.js',
     'canvas.js',
     'studio.js',
     'history.js',
@@ -74,7 +75,7 @@ LOGO = (
     '</svg></span>'
 )
 
-IMMUTABLE_PATHS = ('/assets/*', '/p/*', '/c/*', '/a/*', '/r/*', '/e/*', '/y/*', '/s/*', '/l/*', '/t/*', '/f/*', '/o/*')
+IMMUTABLE_PATHS = ('/assets/*', '/vendor/three/*', '/models/*', '/p/*', '/c/*', '/a/*', '/r/*', '/e/*', '/y/*', '/s/*', '/l/*', '/t/*', '/f/*', '/o/*')
 
 
 def _hash10(data):
@@ -114,6 +115,35 @@ def run(ctx):
     for name in os.listdir(assets_dir):
         os.remove(os.path.join(assets_dir, name))
 
+    three_package_path = os.path.join('node_modules', 'three', 'package.json')
+    with open(three_package_path, encoding='utf-8') as fh:
+        three_version = json.load(fh)['version']
+    three_build_dir = os.path.join('node_modules', 'three', 'build')
+    three_vendor_rel = f'vendor/three/{three_version}'
+    three_vendor_dir = os.path.join(dist_dir, three_vendor_rel)
+    if os.path.isdir(three_vendor_dir):
+        shutil.rmtree(three_vendor_dir)
+    os.makedirs(three_vendor_dir, exist_ok=True)
+    three_vendor_files = ('three.module.js', 'three.core.js')
+    for filename in three_vendor_files:
+        shutil.copyfile(os.path.join(three_build_dir, filename), os.path.join(three_vendor_dir, filename))
+    three_license = os.path.join('node_modules', 'three', 'LICENSE')
+    if os.path.isfile(three_license):
+        shutil.copyfile(three_license, os.path.join(three_vendor_dir, 'LICENSE'))
+    three_module_url = f'/{three_vendor_rel}/three.module.js'
+
+    model_source_dir = os.path.join(src_dir, 'models')
+    with open(os.path.join(model_source_dir, 'pose-studio-makehuman-v2.pw3d.gz'), 'rb') as fh:
+        model_blob = fh.read()
+    model_rel = f'models/pose-studio-makehuman-v2.{_hash10(model_blob)}.pw3d.gz'
+    model_path = os.path.join(dist_dir, model_rel)
+    os.makedirs(os.path.dirname(model_path), exist_ok=True)
+    with open(model_path, 'wb') as fh:
+        fh.write(model_blob)
+    for filename in ('pose-studio-makehuman-v2.LICENSE.md', 'CC0-1.0.md'):
+        shutil.copyfile(os.path.join(model_source_dir, filename), os.path.join(dist_dir, 'models', filename))
+    model_url = '/' + model_rel
+
     assets = {}
 
     def put(name, data):
@@ -136,7 +166,11 @@ def run(ctx):
     for filename in CLIENT_FILES:
         if filename != 'app.js':
             with open(os.path.join(src_dir, filename), 'rb') as fh:
-                put(filename, fh.read())
+                data = fh.read()
+            if filename == 'pose-studio.js':
+                data = data.replace(b'__THREE_MODULE_URL__', three_module_url.encode())
+                data = data.replace(b'__POSE_STUDIO_MODEL_URL__', model_url.encode())
+            put(filename, data)
 
     with open(os.path.join(src_dir, 'app.js')) as fh:
         app_js = fh.read()
@@ -171,7 +205,7 @@ def run(ctx):
         sw = fh.read()
     version = 'posewear-' + _hash10(sw + idx + ''.join(assets.values()))
     sw = sw.replace("'posewear-development'", repr(version))
-    precache = ['/', '/favicon.svg'] + ['/' + assets[f] for f in CLIENT_FILES + ['poses.json', 'depths.json']]
+    precache = ['/','/favicon.svg'] + ['/' + assets[f] for f in CLIENT_FILES + ['poses.json', 'depths.json']]
     sw = re.sub(r'const PRECACHE = .*?;', 'const PRECACHE = ' + json.dumps(precache) + ';', sw, count=1)
     with open(os.path.join(dist_dir, 'sw.js'), 'w') as fh:
         fh.write(sw)

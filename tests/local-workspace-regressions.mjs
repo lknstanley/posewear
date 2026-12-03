@@ -14,6 +14,7 @@ const input = fileURLToPath(new URL('./fixtures/person.png', import.meta.url));
 const output = await readFile(new URL('./fixtures/mk1.png', import.meta.url));
 const workflow = fileURLToPath(new URL('../docs/comfyui/img2img-api.json', import.meta.url));
 const previewScript = fileURLToPath(new URL('../scripts/preview.mjs', import.meta.url));
+const threeVersion = JSON.parse(await readFile(new URL('../node_modules/three/package.json', import.meta.url), 'utf8')).version;
 
 const checkpoints = ['fashion/base.safetensors','wardrobe-v2.safetensors'];
 
@@ -87,6 +88,49 @@ async function check(browser, profile) {
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://**', route => route.abort());
     await page.goto(url+'#studio');
+    if (standard) {
+      const poseStudio = await page.evaluate(async () => {
+        const response = await fetch('/pose-studio.js');
+        return {status: response.status, source: await response.text()};
+      });
+      assert.equal(poseStudio.status, 200);
+      assert.ok(poseStudio.source.includes(`const MODULE_URL = '/vendor/three/${threeVersion}/three.module.js';`));
+      const modelUrl = poseStudio.source.match(/const MODEL_URL = '([^']+)';/)?.[1];
+      assert.match(modelUrl || '', /^\/models\/pose-studio-makehuman-v2\.[a-f0-9]{10}\.pw3d\.gz$/);
+      const model = await page.evaluate(async url => {
+        const response = await fetch(url);
+        const compressed = await response.arrayBuffer();
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+        const buffer = await new Response(stream).arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        const view = new DataView(buffer);
+        const headerLength = view.getUint32(8, true);
+        const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength)));
+        const dataOffset = 12 + headerLength + ((4 - ((12 + headerLength) % 4)) % 4);
+        return {
+          status: response.status,
+          magic: new TextDecoder().decode(bytes.subarray(0, 8)),
+          version: header.version,
+          vertices: header.vertex_count,
+          bones: header.bones.length,
+          indices: header.arrays.indices.length,
+          indicesInBounds: new Uint32Array(buffer, dataOffset + header.arrays.indices.offset, header.arrays.indices.length)
+            .every(index => index < header.vertex_count)
+        };
+      }, modelUrl);
+      assert.deepEqual(model, {
+        status: 200, magic: 'PW3DMH01', version: 1, vertices: 19158, bones: 53,
+        indices: 83028, indicesInBounds: true
+      });
+      const revision = await page.evaluate(async modulePath => (await import(modulePath)).REVISION,
+        `/vendor/three/${threeVersion}/three.module.js`);
+      assert.equal(revision, threeVersion.split('.')[1]);
+      await page.evaluate(() => PoseWearPoseStudio.open());
+      const studioError = await page.locator('#psError').textContent();
+      assert.ok(!studioError?.includes('Failed to resolve module specifier'), studioError);
+      await page.evaluate(() => PoseWearPoseStudio.close());
+      console.log('PASS local preview loads the Three.js pose editor module');
+    }
     await page.locator('#wbCfg').click();
     const save = page.locator('#cfSave');
     const checkpoint = page.locator('#cfCheckpoint');

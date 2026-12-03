@@ -15,6 +15,7 @@ const offlineSuites = [
   'polish-regressions.js',
   'pose-pair-regressions.js',
   'pose-picker-regressions.js',
+  'pose-studio-regressions.js',
   'provider-connection-regressions.js',
   'reference-regressions.js',
   'theme-regressions.js',

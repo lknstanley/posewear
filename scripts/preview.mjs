@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
 import { catalogIndex, catalogNames, publishedSite, readCatalog } from './catalog-source.mjs';
 import { onRequest } from '../functions/api/proxy.js';
 import { localEngine, localRequest } from './local-engine.mjs';
@@ -10,6 +11,14 @@ const engine = localEngine(process.env);
 
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 const stagedPages = process.env.POSEWEAR_STAGING || fileURLToPath(new URL('../dist/', import.meta.url));
+const modelSource = fileURLToPath(new URL('../src/models/pose-studio-makehuman-v2.pw3d.gz', import.meta.url));
+const modelBlob = await fs.readFile(modelSource);
+const modelHash = createHash('sha256').update(modelBlob).digest('hex').slice(0, 10);
+const modelPath = `/models/pose-studio-makehuman-v2.${modelHash}.pw3d.gz`;
+const threePackage = JSON.parse(await fs.readFile(new URL('../node_modules/three/package.json', import.meta.url), 'utf8'));
+const threeBuild = fileURLToPath(new URL('../node_modules/three/build/', import.meta.url));
+const threeVersion = threePackage.version;
+const threeModulePath = `/vendor/three/${threeVersion}/three.module.js`;
 const release = new URL(publishedSite).origin;
 const media = 'https://pwimg.0vo.pro';
 const port = Number(process.env.PORT || 8787);
@@ -77,6 +86,21 @@ const server = http.createServer(async (req,res) => {
       return;
     }
     if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405).end();
+    if (u.pathname === modelPath) {
+      return res.writeHead(200,{'content-type':'application/octet-stream','cache-control':'no-store'}).end(modelBlob);
+    }
+    if (u.pathname === '/models/pose-studio-makehuman-v2.LICENSE.md' || u.pathname === '/models/CC0-1.0.md') {
+      const filename = path.basename(u.pathname);
+      const content = await fs.readFile(path.join(root, 'models', filename));
+      return res.writeHead(200,{'content-type':'text/markdown; charset=utf-8','cache-control':'no-store'}).end(content);
+    }
+    const threePrefix = `/vendor/three/${threeVersion}/`;
+    if (u.pathname.startsWith(threePrefix)) {
+      const filename = u.pathname.slice(threePrefix.length);
+      if (!['three.module.js', 'three.core.js'].includes(filename)) return res.writeHead(404).end();
+      const content = await fs.readFile(path.join(threeBuild, filename));
+      return res.writeHead(200,{'content-type':mime['.js'],'cache-control':'no-store'}).end(content);
+    }
     const name = u.pathname.slice(1).replace(/\.json$/,'');
     if (u.pathname === '/'+name+'.json' && catalogs.includes(name)) {
       const {data} = await publishedSnapshot();
@@ -99,6 +123,8 @@ const server = http.createServer(async (req,res) => {
           content = content.toString().replace('<html ',`<html data-local-engine="${engine.name}"${preset} `);
         }
         if (rel === 'app.js') content = content.toString().replace("const AH='';","const AH='"+media+"/';");
+        if (rel === 'pose-studio.js') content = content.toString().replace('__THREE_MODULE_URL__', threeModulePath);
+        if (rel === 'pose-studio.js') content = content.toString().replace('__POSE_STUDIO_MODEL_URL__', modelPath);
         res.writeHead(200,{'content-type':mime[path.extname(rel)] || 'application/octet-stream','cache-control':'no-store'}).end(content);
         return;
       } catch (e) { if (e.code !== 'ENOENT') throw e; }

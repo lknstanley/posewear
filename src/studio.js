@@ -227,7 +227,11 @@
   function poseGroups(poses) {
     const groups = [];
     for (const ref of poses) {
-      const item = A.ITEMS[ref.k];
+      const item = ref.k ? A.ITEMS[ref.k] : null;
+      if (!item) {
+        groups.push([ref]);
+        continue;
+      }
       const mate = A.poseCounterpart(item, ref.ai ?? item.ai);
       const partner = mate && groups.find(group => {
         const first = group[0];
@@ -240,8 +244,12 @@
   }
 
   function poseDesc(ref, en) {
-    const it = A.ITEMS[ref.k];
-    if (!it) return '';
+    const it = ref.k ? A.ITEMS[ref.k] : null;
+    if (!it) {
+      const name = ref.name || (en ? 'custom pose reference' : '自定义姿势参考');
+      const hint = ref.promptHint ? (en ? `; guidance: ${ref.promptHint}` : `；补充提示：${ref.promptHint}`) : '';
+      return `${name}${hint}`;
+    }
     const angle = it.angles[ref.ai ?? it.ai];
     const isTwoPerson = /2人|双人/.test(it.line);
     if (en) {
@@ -254,7 +262,9 @@
 
   function poseInstructions(groups, poseNumbers, en, sheet) {
     const roleOf = ref => {
-      const depth = A.ITEMS[ref.k].type === 'depth';
+      const item = ref.k ? A.ITEMS[ref.k] : null;
+      if (!item) return en ? `${poseNumbers.get(ref)} (rendered 3D pose reference)` : `${poseNumbers.get(ref)}（3D 渲染姿势参考）`;
+      const depth = item.type === 'depth';
       const kind = en ? (depth ? 'depth map' : 'pose sketch') : (depth ? '深度图' : '姿势线稿');
       return en ? `${poseNumbers.get(ref)} (${kind})` : `${poseNumbers.get(ref)}（${kind}）`;
     };
@@ -269,8 +279,17 @@
     const prefix = en
       ? (sheet ? `Pose: draw ${groups.length} panels in one image, one per pose, with the same subject and outfit, even spacing and no text. ` : 'Pose: ')
       : (sheet ? `姿势：在同一张图中画 ${groups.length} 格，每格对应一个姿势，人物与服装保持一致，均匀留白，不写文字。` : '姿势：');
-    const types = new Set(groups.flat().map(ref => A.ITEMS[ref.k].type));
+    const customPose = groups.flat().some(ref => !ref.k || !A.ITEMS[ref.k]);
+    const types = new Set(groups.flatMap(ref => {
+      const type = ref.k ? A.ITEMS[ref.k]?.type : null;
+      return type ? [type] : [];
+    }));
     const guides = [];
+    if (customPose) {
+      guides.push(en
+        ? 'Use each rendered pose reference as the authority for body posture, limb placement and framing; adapt the pose naturally to the requested subject.'
+        : '以渲染姿势参考为身体姿态、四肢位置和构图的依据，并自然适配目标人物。');
+    }
     if (types.has('pose')) {
       guides.push(en ? 'Use the sketch for body posture, weight and limb placement. Omit its guide lines.' : '按线稿还原身体姿态、重心和四肢位置，省略辅助线。');
     }
@@ -817,7 +836,7 @@
     SV('wbSel', {
       r: W.persons.filter(p => p.k).map(p => p.k),
       g: W.garments.filter(g => g.kind === 'lib').map(g => (g.ai == null ? g.k : [g.k, g.ai])),
-      p: W.poses.map(p => [p.k, p.ai]),
+      p: W.poses.filter(p => p.k && A.ITEMS[p.k]).map(p => [p.k, p.ai]),
       e: W.exprs.map(e => [e.k, e.ai]),
       x: W.extraRefs.filter(x => x.kind !== 'file' && x.k).map(x => [x.k, x.ai]),
     });
@@ -1065,6 +1084,10 @@
     for (const p of W.poses) {
       const it = p.k && A.ITEMS[p.k];
       if (it) parts.push(A.prompt({ ...it, ai: p.ai ?? it.ai }, 'en'));
+      else if (p.type === 'pose') {
+        const hint = p.promptHint ? `; ${p.promptHint}` : '';
+        parts.push(`rendered 3D pose reference${hint}`);
+      }
     }
     for (const e of W.exprs) {
       const it = e.k && A.ITEMS[e.k];
@@ -1760,6 +1783,7 @@
       const label = poseGroups(set)
         .map(([ref]) => {
           const item = A.ITEMS[ref.k];
+            if (!item) return ref.name || '3D pose';
           const view = item.angles[ref.ai ?? item.ai];
           return `${item.zh} · ${view.zh}`;
         })
@@ -1781,10 +1805,13 @@
 
   function recordInputs(batch, job, imgs) {
     const ref = item => ({ k: item.k, ai: item.ai });
+    const poseRef = item => item.blob
+      ? { type: 'pose', name: item.name, promptHint: item.promptHint || '', source: item.source, poseStudio: item.poseStudio || null, blob: item.blob }
+      : ref(item);
     return {
       persons: batch.persons.map((p, i) => ({ k: p.k, w: p.w, h: p.h, ...(i ? { blob: imgs[i] } : {}) })),
       garments: batch.garments.map(g => (g.kind === 'file' ? { name: g.name, blob: g.blob } : ref(g))),
-      poses: job.set.map(ref),
+      poses: job.set.map(poseRef),
       exprs: batch.exprs.map(ref),
       extraRefs: batch.extraRefs.map(x => (x.kind === 'file' ? { kind: 'file', type: x.type, name: x.name, blob: x.blob } : ref(x))),
       ar: batch.ar,
@@ -2209,6 +2236,39 @@
   const libItem = ref => ({ kind: 'lib', k: ref.k, ai: ref.ai ?? A.ITEMS[ref.k]?.ai });
   const fileItem = (blob, name, type) => ({ kind: 'file', ...(type ? { type } : {}), blob, name, url: URL.createObjectURL(blob) });
 
+  function releaseFileRefs(refs) {
+    for (const ref of refs || []) {
+      if (ref?.kind === 'file' && ref.blob && ref.url) URL.revokeObjectURL(ref.url);
+    }
+  }
+
+  async function addPoseImage(blob, metadata = {}) {
+    if (!(blob instanceof Blob) || !blob.type.startsWith('image/')) throw new Error('A pose image is required.');
+    await init();
+    if (W.poses.length >= 6) {
+      toast('姿势参考数量已达上限');
+      return false;
+    }
+    const sourceUrl = URL.createObjectURL(blob);
+    let ref;
+    try {
+      const converted = await toJpeg(sourceUrl, 1280);
+      if (!converted.blob) throw new Error('Pose image conversion returned no image.');
+      ref = {
+        ...fileItem(converted.blob, metadata.name || `3D 姿势 ${W.poses.length + 1}`, 'pose'),
+        promptHint: metadata.promptHint || '',
+        source: metadata.source || 'local',
+        poseStudio: metadata.poseStudio || null,
+      };
+    } finally {
+      URL.revokeObjectURL(sourceUrl);
+    }
+    W.poses.push(ref);
+    render();
+    toast('已将 3D 姿势添加到组合');
+    return true;
+  }
+
   function groupLibraryRefs(refs) {
     const groups = { portrait: [], garment: [], pose: [], expr: [], extra: [] };
     for (const ref of refs) {
@@ -2275,6 +2335,7 @@
     const state = selectionState(sel);
     W.extraRefs = state.extraRefs;
     W.garments = state.garments;
+    releaseFileRefs(W.poses);
     W.poses = state.poses;
     W.exprs = state.exprs;
     if (state.persons.length || draft) W.persons = state.persons;
@@ -2365,7 +2426,8 @@
     const inputs = r.inputs;
     const problems = [];
     const garments = inputs?.garments || [];
-    const savedRefs = [...garments, ...(inputs?.poses || []), ...(inputs?.exprs || []), ...(inputs?.extraRefs || [])].filter(ref => ref.k);
+    const poseInputs = inputs?.poses || [];
+    const savedRefs = [...garments, ...poseInputs, ...(inputs?.exprs || []), ...(inputs?.extraRefs || [])].filter(ref => ref.k);
     const personKeys = (inputs?.persons || []).filter(ref => ref.k).map(ref => ref.k);
     try { await A.needKeys([...personKeys, ...savedRefs.map(ref => ref.k)]); } catch { problems.push('部分素材库未能加载'); }
     if (savedRefs.some(ref => !A.ITEMS[ref.k])) problems.push('部分参考图需重选');
@@ -2381,7 +2443,19 @@
     const extraUploads = (inputs?.extraRefs || [])
       .filter(x => x.blob)
       .map(x => fileItem(x.blob, x.name, x.type));
-    W.poses = groups.pose;
+    releaseFileRefs(W.poses);
+    W.poses = poseInputs.flatMap(p => {
+      if (p.blob) {
+        return [{
+          ...fileItem(p.blob, p.name || '3D pose', 'pose'),
+          promptHint: p.promptHint || '',
+          source: p.source || 'local',
+          poseStudio: p.poseStudio || null,
+        }];
+      }
+      const item = p.k ? A.ITEMS[p.k] : null;
+      return item && (item.type === 'pose' || item.type === 'depth') ? [libItem(p)] : [];
+    });
     W.exprs = groups.expr;
     W.extraRefs = orderedExtraRefs([...groups.extra, ...extraUploads]);
     W.persons = groups.portrait.map(libPortrait);
@@ -2434,11 +2508,11 @@
       extra: $('#wbExtra').value.trim(),
       neg: ($('#wbNeg')?.value || '').trim(),
       prompt: W.dirty ? $('#wbPrompt').value : null,
-      hasLocalUploads: W.persons.some(p => !p.k) || W.garments.some(g => g.kind !== 'lib') || W.extraRefs.some(x => x.kind === 'file'),
+      hasLocalUploads: W.persons.some(p => !p.k) || W.garments.some(g => g.kind !== 'lib') || W.poses.some(p => p.kind === 'file') || W.extraRefs.some(x => x.kind === 'file'),
       refs: {
         r: W.persons.filter(p => p.k).map(p => p.k),
         g: W.garments.filter(g => g.kind === 'lib').map(g => (g.ai == null ? g.k : [g.k, g.ai])),
-        p: W.poses.map(p => [p.k, p.ai]),
+        p: W.poses.filter(p => p.k && A.ITEMS[p.k]).map(p => [p.k, p.ai]),
         e: W.exprs.map(e => [e.k, e.ai]),
         x: W.extraRefs.filter(x => x.kind !== 'file' && x.k).map(x => [x.k, x.ai]),
       },
@@ -2461,7 +2535,10 @@
     const groups = groupLibraryRefs(allRefs);
     W.persons = groups.portrait.slice(0, 3).map(libPortrait);
     W.garments = groups.garment.slice(0, 2);
-    if (!keepCurrentPose) W.poses = groups.pose.slice(0, 6);
+    if (!keepCurrentPose) {
+      releaseFileRefs(W.poses);
+      W.poses = groups.pose.slice(0, 6);
+    }
     W.exprs = groups.expr.slice(0, 1);
     W.extraRefs = groups.extra;
 
@@ -2497,6 +2574,11 @@
 
   window.PoseWearCanvas?.init({
     openPicker: (type, opener) => picker(type, opener),
+    openPoseEditor: () => {
+      const editor = window.PoseWearPoseStudio;
+      if (!editor) return toast('3D 姿势工作室暂不可用');
+      editor.open({onAdd: addPoseImage, aspectRatio: $('#wbAR').value});
+    },
     cycleAngle: (slot, index) => {
       const refs = { pose: W.poses, expr: W.exprs, costume: W.garments, other: W.extraRefs }[slot];
       const ref = refs?.[index];
@@ -2553,6 +2635,7 @@
 
   window.WB = {
     copyStudioBrief,
+    addPoseImage,
     async show() {
       try {
         await init();

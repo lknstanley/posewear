@@ -952,6 +952,7 @@
       const hudAct = e.target.closest('[data-cv-act]')?.dataset.cvAct;
       if (hudAct) {
         if (hudAct === 'note') addNote();
+        else if (hudAct === 'pose3d') api?.openPoseEditor?.();
         else if (hudAct === 'tidy') tidy();
         else if (hudAct === 'fit') {
           userCamera = false;

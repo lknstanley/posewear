@@ -8155,6 +8155,235 @@ a.hlb-ref:hover {
   line-height: 1.5;
 }
 
+/* Procedural 3D Pose Studio */
+#poseStudio {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: clamp(8px, 2vw, 24px);
+  background: rgba(0, 0, 0, .56);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.ps-dialog {
+  width: min(1440px, 100%);
+  height: min(900px, 94dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  background: var(--bg2);
+  color: var(--tx);
+  box-shadow: var(--sh3);
+}
+
+.ps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ps-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.ps-head p {
+  margin: 4px 0 0;
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.ps-head-actions,
+.ps-scene-actions,
+.ps-presets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ps-content {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.ps-scene-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.ps-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 32%, #fff 0%, #f2f3f6 55%, #e8eaf0 100%);
+}
+
+.ps-viewport canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+.ps-loading,
+.ps-error {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: min(420px, calc(100% - 32px));
+  margin: 0;
+  padding: 12px 15px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--bg2);
+  color: var(--tx2);
+  text-align: center;
+  font-size: 13px;
+  box-shadow: var(--sh1);
+}
+
+.ps-error {
+  color: var(--bad);
+}
+
+.ps-name-label {
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.ps-scene-actions input {
+  width: min(180px, 25vw);
+  min-width: 110px;
+  padding: 8px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--tx);
+  font: 13px var(--sans);
+}
+
+.ps-presets {
+  justify-content: flex-start;
+}
+
+.ps-controls {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px 18px;
+  border-left: 1px solid var(--line);
+}
+
+.ps-controls details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ps-controls summary {
+  cursor: pointer;
+  color: var(--tx2);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ps-controls label {
+  display: grid;
+  grid-template-columns: minmax(88px, .75fr) minmax(100px, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+  color: var(--tx2);
+  font-size: 12px;
+}
+
+.ps-controls select,
+.ps-controls input[type="text"] {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--tx);
+  font: 12px var(--sans);
+}
+
+.ps-controls input[type="range"] {
+  width: 100%;
+  accent-color: var(--ac);
+}
+
+.ps-controls .ps-help {
+  margin: 8px 0 0;
+  color: var(--mu);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ps-library {
+  padding-top: 12px;
+}
+
+.ps-library h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.ps-library-list,
+#psLibraryList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ps-library-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+}
+
+.ps-library-item[data-selected] {
+  border-color: var(--ac);
+}
+
+.ps-library-item span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tx2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#psLibraryEmpty {
+  margin: 8px 0;
+  color: var(--mu);
+  font-size: 12px;
+}
+
 /* ==========================================================================
    12. Responsive, Pointer & Motion Queries
    ========================================================================== */
@@ -8707,4 +8936,24 @@ a.hlb-ref:hover {
     transition: none !important;
     transition-duration: .01ms !important;
   }
+}
+
+@media (max-width: 760px) {
+  #poseStudio { padding: 6px; }
+  .ps-dialog { height: 96dvh; border-radius: 14px; }
+  .ps-content { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(170px, 36dvh); }
+  .ps-controls { border-top: 1px solid var(--line); border-left: 0; }
+  .ps-scene-column { padding: 8px; }
+  .ps-viewport { min-height: 180px; }
+}
+
+@media (max-width: 520px) {
+  .ps-head { padding: 10px 12px; }
+  .ps-head h2 { font-size: 15px; }
+  .ps-head p { max-width: 58vw; font-size: 11px; }
+  .ps-scene-actions { gap: 6px; }
+  .ps-name-label { display: none; }
+  .ps-scene-actions input { flex: 1; width: auto; }
+  .ps-scene-actions button { padding-inline: 8px; font-size: 11px; }
+  .ps-presets button { padding-inline: 8px; font-size: 11px; }
 }

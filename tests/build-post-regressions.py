@@ -231,7 +231,10 @@ def _run_pipeline_regression():
         dist = tmp_path / 'dist'
         dist.mkdir()
         for entry in (ROOT / 'src').iterdir():
-            shutil.copy(entry, dist / entry.name)
+            if entry.is_dir():
+                shutil.copytree(entry, dist / entry.name)
+            else:
+                shutil.copy(entry, dist / entry.name)
 
         ctx = {
             'raw_dir': str(tmp_path / 'raw-empty'),
@@ -254,12 +257,25 @@ def _run_pipeline_regression():
         issues = check_csp.check(dist)
         _assert(not issues, 'check_csp.check failed:\n' + '\n'.join(issues))
 
-        # 2. All 15 client files hashed into dist/assets/ and unhashed removed from dist/
+        # 2. All client files are fingerprinted and the versioned Three.js runtime is packaged.
         assets = result['assets']
         for name in post.CLIENT_FILES:
             _assert(name in assets, f'Missing asset mapping for {name}')
             _assert((dist / assets[name]).is_file(), f'Hashed file missing: {assets[name]}')
             _assert(not (dist / name).exists(), f'Unhashed file was not removed: {name}')
+        three_version = json.loads((ROOT / 'node_modules/three/package.json').read_text(encoding='utf-8'))['version']
+        three_dir = dist / 'vendor' / 'three' / three_version
+        _assert((three_dir / 'three.module.js').is_file(), 'Versioned Three.js module is missing')
+        _assert((three_dir / 'three.core.js').is_file(), 'Three.js module dependency is missing')
+        pose_studio = (dist / assets['pose-studio.js']).read_text(encoding='utf-8')
+        _assert(f"const MODULE_URL = '/vendor/three/{three_version}/three.module.js';" in pose_studio, 'Three.js module URL was not injected')
+        model_url = re.search(r"const MODEL_URL = '([^']+)';", pose_studio)
+        _assert(model_url and model_url.group(1).startswith('/models/pose-studio-makehuman-v2.'), 'MakeHuman model URL was not injected')
+        model_path = dist / model_url.group(1).lstrip('/')
+        _assert(model_path.is_file(), 'Prepared MakeHuman model is missing from dist')
+        _assert(model_path.stat().st_size < 2_000_000, 'Prepared MakeHuman model is not compact')
+        _assert((dist / 'models/pose-studio-makehuman-v2.LICENSE.md').is_file(), 'MakeHuman model notice is missing')
+        _assert((dist / 'models/CC0-1.0.md').is_file(), 'CC0 license text is missing')
 
         # 3. Compiled app.js matches catalog-source.mjs discovery contracts
         app_js = (dist / assets['app.js']).read_text(encoding='utf-8')
@@ -277,6 +293,8 @@ def _run_pipeline_regression():
         _assert('data-stat="ani" data-n="2" data-na="2"' in idx, 'anime stat counter mismatch')
         _assert('class="card ssr"' in idx, 'SSR pose cards missing in index.html')
         _assert('data-cf-beacon=\'{"token": "test-wa-token-123"}\'' in idx, 'Web Analytics beacon missing')
+        sw = (dist / 'sw.js').read_text(encoding='utf-8')
+        _assert('/vendor/three/' not in sw, 'Lazy Three.js runtime must not be downloaded during service-worker install')
 
         # 5. Service Worker precache updated with hashed files
         sw = (dist / 'sw.js').read_text(encoding='utf-8')
